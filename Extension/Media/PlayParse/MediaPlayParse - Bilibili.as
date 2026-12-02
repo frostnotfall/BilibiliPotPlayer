@@ -45,13 +45,15 @@ const array<string> BilibiliDomains = { "bilibili.com", "bilivideo.com", "bilivi
 const string Referer = "https://www.bilibili.com";
 const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";
 const array<string> knownP2pCdnDomainPattern = {
-	"302ppio",
-	"302kodo",
-	".mcdn.bilivideo",
-	"szbdyd.com",
-	".nexusedgeio.com",
-	".ahdohpiechei.com",
-	"upos-sz-mirror14b.bilivideo.com"
+    "302ppio",
+    "302kodo",
+    ".mcdn.bilivideo",
+    "szbdyd.com",
+    ".nexusedgeio.com",
+    ".ahdohpiechei.com",
+    ".mountaintoys.cn",
+    ".bvmlt.top",
+    "upos-sz-mirror14b.bilivideo.com"
 };
 
 void OnInitialize() {
@@ -95,7 +97,7 @@ string GetTitle() {
 }
 
 string GetVersion() {
-	return "3.7.49";
+	return "3.7.50";
 }
 
 string GetDesc() {
@@ -3324,14 +3326,14 @@ string AppendBangumiQualityList(const string epid, const string path, dictionary
 				AppendAudioQualityList(audio, referer, QualityList);
 			}
 		}
-		if (dash["dolby"]["audio"].isArray()) {
+		if (dash["dolby"].isObject() && dash["dolby"]["audio"].isArray()) {
 			audios = dash["dolby"]["audio"];
 			for (int i = 0; i < audios.size(); i++) {
 				audio = audios[i];
 				AppendAudioQualityList(audio, referer, QualityList);
 			}
 		}
-		if (dash["flac"].isObject()) {
+		if (dash["flac"].isObject() && dash["flac"]["audio"].isObject()) {
 			audio = dash["flac"]["audio"];
 			AppendAudioQualityList(audio, referer, QualityList);
 		}
@@ -3462,14 +3464,14 @@ string AppendVideoQualityList(string bvid, string aid, string cid, array<diction
 						AppendAudioQualityList(audio, referer, QualityList);
 					}
 				}
-				if (data["dash"]["dolby"]["audio"].isArray()) {
+				if (data["dash"]["dolby"].isObject() && data["dash"]["dolby"]["audio"].isArray()) {
 					audios = data["dash"]["dolby"]["audio"];
 					for (int i = 0; i < audios.size(); i++) {
 						audio = audios[i];
 						AppendAudioQualityList(audio, referer, QualityList);
 					}
 				}
-				if (data["dash"]["flac"].isObject()) {
+				if (data["dash"]["flac"].isObject() && data["dash"]["flac"]["audio"].isObject()) {
 					audio = data["dash"]["flac"]["audio"];
 					AppendAudioQualityList(audio, referer, QualityList);
 				}
@@ -3543,11 +3545,16 @@ void SelectDefaultAudioQuality(array<dictionary>& QualityList) {
 }
 
 void AppendAudioQualityList(JsonValue audio, string referer, array<dictionary>& QualityList) {
+	if (!audio.isObject()) return;
+	string url = audio["url"].isString() ? audio["url"].asString() : (audio["base_url"].isString() ? audio["base_url"].asString() : audio["baseUrl"].asString());
+	if (url.empty()) return;
+
 	int itag = 0;
 	string quality; 
 	int audioid = audio["id"].asInt();
 
-	string url = getFixedURL(audio);
+	url = getFixedURL(audio);
+	if (url.empty()) return;
 
 	if (audioid == 30255) {
 		quality = "杜比音效";
