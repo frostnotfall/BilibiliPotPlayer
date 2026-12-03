@@ -1,4 +1,4 @@
-// @version      1.0.55
+// @version      1.0.56
 
 (() => {
   'use strict';
@@ -545,6 +545,7 @@
     if (typeof webview?.postMessage !== 'function') return { prepare() {}, close() {}, destroy() {} };
     const originalOpen = window.open;
     const clickScope = '.video-tag-container, #bgm-entry #musicApp .videoList :is(.coverWrap, .videoTitle)';
+    const noteTimeSelector = '.note-detail .preview-editor .ql-tag-blot .time-tag-item';
     const collectionEntrySelector = '.video-pod .pod-item[data-key] .single-p, '
       + '.video-pod .pod-item[data-key] .multi-p > .head > .title, '
       + '.video-pod .pod-item[data-key] .multi-p .page-list > .page-item';
@@ -572,14 +573,17 @@
       const row = path.find(node => node.matches?.('#danmukuBox .dm-info-row'));
       const time = path.find(node => node.matches?.('#danmukuBox .dm-info-time'))
         || (rowSeek ? row?.querySelector('.dm-info-time') : null);
-      if (!time && !path.some(node => node.matches?.(playbackScope))) return null;
-      const anchor = time || path.find(node => node.matches?.('[data-type="seek"]'));
+      // 笔记预览中的文字/旗标共用时间块，秒数和分 P 保存在外层 blot。
+      const note = path.some(node => node.matches?.(noteTimeSelector))
+        && path.find(node => node.matches?.('.ql-tag-blot'));
+      if (!time && !note && !path.some(node => node.matches?.(playbackScope))) return null;
+      const anchor = time || note || path.find(node => node.matches?.('[data-type="seek"]'));
       // 弹幕行没有 data-video-time，只有官方显示的 mm:ss / hh:mm:ss。
       const parts = time?.textContent.trim().match(/^(?:(\d+):)?(\d+):([0-5]\d(?:\.\d+)?)$/);
       const value = time ? parts && (!parts[1] || Number(parts[2]) < 60)
         ? String(Number(parts[1] || 0) * 3600 + Number(parts[2]) * 60 + Number(parts[3])) : null
-        : anchor?.getAttribute('data-video-time');
-      // 简介/评论优先使用官方秒数；弹幕时间列则已转换为秒数。
+        : anchor?.getAttribute(note ? 'data-seconds' : 'data-video-time');
+      // 笔记/简介/评论使用官方秒数；弹幕时间列则已转换为秒数。
       if (value == null || !value.trim()) return null;
       const seconds = Number(value);
       if (!Number.isFinite(seconds) || seconds < 0 || !Number.isSafeInteger(Math.round(seconds * 1000))) return null;
@@ -587,7 +591,7 @@
       const url = new URL(current.origin + current.pathname);
       if (pageType() === 'ugc') {
         // -1 表示未指定分P，使用当前页面的 p；显式分P优先使用官方属性。
-        const partValue = time ? '-1' : anchor.getAttribute('data-video-part');
+        const partValue = time ? '-1' : anchor.getAttribute(note ? 'data-index' : 'data-video-part');
         const part = partValue == null || !partValue.trim()
           ? Number(anchor.textContent.trim().match(/^(\d+)#/)?.[1] || -1) : Number(partValue);
         const targetPart = part === -1 ? Number(current.searchParams.get('p') || 1) : part;
@@ -641,6 +645,7 @@
       if (path.some(node => node.matches?.('#bilibili-vod-media-menu, #bilibili-vod-external-dialog'))) return;
       const seek = seekTarget(path);
       if (seek) return seek;
+      if (path.some(node => node.matches?.(noteTimeSelector))) return null;
       if (path.some(node => node.matches?.('[data-type="seek"], .dm-info-time, input, textarea, [contenteditable="true"]'))) return null;
       const link = mediaLink(path);
       if (!link) return null;
@@ -804,7 +809,7 @@
       const time = path.some(node => node.matches?.('#danmukuBox .dm-info-time'));
       const row = path.some(node => node.matches?.('#danmukuBox .dm-info-row'));
       if (event.type === 'dblclick' && !row) return;
-      if (time || event.type === 'dblclick' && row
+      if (time || path.some(node => node.matches?.(noteTimeSelector)) || event.type === 'dblclick' && row
         || path.some(node => node.matches?.('[data-type="seek"]')) && path.some(node => node.matches?.(playbackScope))) {
         event.preventDefault();
         event.stopImmediatePropagation();

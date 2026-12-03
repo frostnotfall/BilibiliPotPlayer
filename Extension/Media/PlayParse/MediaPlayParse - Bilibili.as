@@ -97,7 +97,7 @@ string GetTitle() {
 }
 
 string GetVersion() {
-	return "3.7.50";
+	return "3.7.51";
 }
 
 string GetDesc() {
