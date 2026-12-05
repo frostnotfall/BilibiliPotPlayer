@@ -97,7 +97,7 @@ string GetTitle() {
 }
 
 string GetVersion() {
-	return "3.7.51";
+	return "3.7.52";
 }
 
 string GetDesc() {
@@ -4275,7 +4275,7 @@ string Video(string id, const string&in path, dictionary& MetaData, array<dictio
 
 	params = join(queryParts, "&");
 
-	res = apiPost("/x/web-interface/wbi/view/detail?" + encWbi(params));
+	res = apiPost("/x/web-interface/wbi/view/detail?" + encWbi(params), false);
 	if (!reader.parse(res, Root) || !Root.isObject()) return url;
 	JsonValue view = Root["data"]["View"];
 	if (view["redirect_url"].isString()) {
@@ -4341,6 +4341,7 @@ string Video(string id, const string&in path, dictionary& MetaData, array<dictio
 	if (view["rights"]["is_stein_gate"].isInt()) isSteinGate = view["rights"]["is_stein_gate"].asInt() != 0;
 
 	bool is_upower_exclusive = view["is_upower_exclusive"].asBool();
+	bool is_upower_play = view["is_upower_play"].asBool();
 	bool is_upower_preview = view["is_upower_preview"].asBool();
 	if (is_upower_exclusive) title = "【充电专属】\n" + title;
 
@@ -4375,7 +4376,7 @@ string Video(string id, const string&in path, dictionary& MetaData, array<dictio
 		if (!subtitle.empty()) MetaData["subtitle"] = subtitle;
 	}
 
-	if (is_upower_exclusive) {
+	if (is_upower_exclusive && !is_upower_play) {
 		if (is_upower_preview) {
 			HostMessageBox("该视频为充电视频，试看中...", "BilibiliPotPlayer", 0, 0);
 		} else {
