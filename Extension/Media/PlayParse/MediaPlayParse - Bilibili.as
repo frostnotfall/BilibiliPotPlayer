@@ -41,7 +41,7 @@ string MixinKey;
 
 const string Host = "https://api.bilibili.com";
 const string ConfigFileName = "Bilibili_Config.json";
-const array<string> BilibiliDomains = { "bilibili.com", "bilivideo.com", "bilivideo.cn", "smtcdns.net", "hdslb.com" };
+const array<string> BilibiliDomains = { "bilibili.com", "bilivideo.com", "bilivideo.cn", "smtcdns.net", "hdslb.com", "solseed.cn" };
 const string Referer = "https://www.bilibili.com";
 const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";
 const array<string> knownP2pCdnDomainPattern = {
@@ -53,7 +53,8 @@ const array<string> knownP2pCdnDomainPattern = {
     ".ahdohpiechei.com",
     ".mountaintoys.cn",
     ".bvmlt.top",
-    "upos-sz-mirror14b.bilivideo.com"
+    "upos-sz-mirror14b.bilivideo.com",
+    ".solseed.cn"
 };
 
 void OnInitialize() {
@@ -97,7 +98,7 @@ string GetTitle() {
 }
 
 string GetVersion() {
-	return "3.7.52";
+	return "3.7.53";
 }
 
 string GetDesc() {
