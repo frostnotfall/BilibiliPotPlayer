@@ -98,7 +98,7 @@ string GetTitle() {
 }
 
 string GetVersion() {
-	return "3.7.53";
+	return "3.7.54";
 }
 
 string GetDesc() {
@@ -3696,6 +3696,24 @@ array<dictionary> BangumiEpisodes(string id, string type, const string &in path)
 	res = apiPost("/pgc/view/web/ep/list?" + type + "=" + id);
 	Reader.parse(res, Root);
 	JsonValue episodes = Root["result"]["episodes"];
+	JsonValue sections = Root["result"]["section"];
+	string current_ep_id = type == "ep_id" ? id : target_ep_id;
+	int sectionCount = sections.isArray() ? int(sections.size()) : 0;
+
+	for (int i = -1; !current_ep_id.empty() && i < sectionCount; i++) {
+		JsonValue groupEpisodes = i == -1 ? episodes : sections[i]["episodes"];
+		if (!groupEpisodes.isArray()) continue;
+
+		bool found = false;
+		for (int j = 0; j < groupEpisodes.size(); j++) {
+			if (groupEpisodes[j]["ep_id"].asString() != current_ep_id) continue;
+			episodes = groupEpisodes;
+			found = true;
+			break;
+		}
+		if (found) break;
+	}
+
 	if (!episodes.isArray()) return videos;
 
 	for (int j = 0; j < episodes.size(); j++) {
@@ -4153,6 +4171,7 @@ string Bangumi(const string&in path, dictionary& MetaData, array<dictionary>& Qu
 	string cid;
 	string ssid;
 	string epid = parseEPId(path);
+	int section_id;
 
 	if (epid.isEmpty()) {
 		ssid = parseSSId(path);
@@ -4171,11 +4190,21 @@ string Bangumi(const string&in path, dictionary& MetaData, array<dictionary>& Qu
 
 	if (!Reader.parse(res, Root) || !Root.isObject()) return url;
 
+	section_id = Root["result"]["locator"]["section_id"].asInt();
 	epid = Root["result"]["locator"]["target_ep_id"].asString();
 	JsonValue sections = Root["result"]["sections"];
 
 	if (!sections.isArray()) return url;
-	JsonValue section = sections[0];
+	JsonValue section;
+
+	for (int i = 0; i < sections.size(); i++) {
+		if (!sections[i].isObject()) continue;
+		if (sections[i]["section_id"].asInt() == section_id) {
+			section = sections[i];
+			break;
+		}
+	}
+
 	if (!section["pages"].isArray()) return url;
 
 	for (int i = 0; i < section["pages"].size(); i++) {
