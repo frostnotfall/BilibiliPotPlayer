@@ -9,6 +9,7 @@ EXPORTS
     BiliDanmakuPrepare
     BiliDanmakuCommit
     BiliDanmakuLayoutInit
+    BiliDanmakuLayoutInitV2
     BiliDanmakuPlace
     BiliDanmakuRefineTop
     BiliDanmakuFont

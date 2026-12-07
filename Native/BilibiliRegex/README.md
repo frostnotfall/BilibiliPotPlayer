@@ -15,6 +15,10 @@ Unicode 支持代码、pakku 相似合并/字号调整、空间优选及字体�
 使用 `HostGetExtensionFolder() + "Lib\\BilibiliRegex.dll"` 定位文件。内置弹幕有数据时会加载 DLL，
 用于字体度量与自动优选；配置了正则规则时，还会先加载 DLL 执行正则过滤。
 需要同时替换 DLL 和脚本；旧 DLL 缺少新接口时会明确报错。
+普通顶部/底部固定弹幕统一显示 4.5 秒，不增加配置项；`danmaku.stayTime` 只控制
+正向/逆向滚动弹幕。外部服务器请求同步使用 `duration_still=4.5`。
+`BiliDanmakuLayoutInitV2` 分别接收滚动和固定时长，碰撞、轨道到期与顶部补位均按
+各自的显示区间计算；旧 `BiliDanmakuLayoutInit` 保留统一时长的语义，兼容旧脚本。
 规则集、归并排序及分段收集优化已由用户在 64 位 PotPlayer 中验证。
 
 每批弹幕只编译一次规则，创建只读规则集，每个过滤线程缓存短文本的正则结果，

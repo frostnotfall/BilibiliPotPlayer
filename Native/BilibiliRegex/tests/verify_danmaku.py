@@ -23,7 +23,7 @@ string LayoutCase(uint count, uint scenario, bool automaticSelection=true) {
     ConfigData.danmakuEnlarge=scenario==3;
     ConfigData.danmakuAutoSelect=automaticSelection;
     ConfigData.danmakuFontEffect=scenario>=10&&scenario<=14?int(scenario-10):0;
-    double area=scenario==0||scenario==6||scenario==16||(scenario>=19&&scenario<=22)?0.034:0.8, stay=15;
+    double area=scenario==0||scenario==6||scenario==16||scenario==31||scenario==32||(scenario>=19&&scenario<=22)?0.034:0.8, stay=scenario==33?2:15;
     uint laneHeight=1;
     uint lanes=uint(1080*area)/laneHeight;if(lanes==0)lanes=1;
     string font="微软雅黑 Light",boldEffect="",alphaHex="00";
@@ -63,6 +63,8 @@ string LayoutCase(uint count, uint scenario, bool automaticSelection=true) {
         if(scenario==24){modes[i]=i%4==0?5:1;contents[i]="空位优先测试"+i;times[i]=1000;}
         if(scenario==25||scenario==26){modes[i]=i<28?5:1;contents[i]=(i<28?"顶部补位测试":"滚动占位测试")+i;times[i]=1000;}
         if(scenario==28||scenario==29){modes[i]=scenario==28?6:4;contents[i]="空间不足保留全部弹幕";}
+        if(scenario==30||scenario==33){modes[i]=i%4==0?1:(i%4==1?5:(i%4==2?6:4));contents[i]="独立时长"+i;}
+        if(scenario==31||scenario==32){modes[i]=scenario==31?5:4;contents[i]="";for(uint j=0;j<70;j++)contents[i]+="满";times[i]=i==0?1000:(i==1?5494:5500);}
     }
     array<uint8> blockedFlags(count,0);
     array<uint> renderIndices,mergeCounts,mergeWeights,mergeModes;
@@ -102,6 +104,11 @@ void CheckLayout() {
     WriteTestAss("selection-off-bottom.ass",LayoutCase(200,29,false));
     WriteTestAss("selection-off-shrink.ass",LayoutCase(200,4,false));
     WriteTestAss("selection-off-merge.ass",LayoutCase(9,3,false));
+    for(uint scenario=30;scenario<=33;scenario++){
+        uint count=scenario==31||scenario==32?3:4;
+        WriteTestAss("duration-"+scenario+".ass",LayoutCase(count,scenario));
+        WriteTestAss("duration-off-"+scenario+".ass",LayoutCase(count,scenario,false));
+    }
     Assert(ActiveLibraries()==0&&ActiveHandles()==0,"final selection releases native state");
     ConfigData.danmakuAutoShrink=false;ConfigData.danmakuEnlarge=false;ConfigData.danmakuAutoSelect=true;SetHostFault(0);
 }
@@ -116,6 +123,9 @@ void BenchmarkLayout() {
 }
 '''
     # Instrument only the extracted fixture, keeping production logging unchanged.
+    # Retain the original equal-duration geometry scenarios, and exercise the
+    # production 4.5-second lifetime explicitly in scenarios 30 and later.
+    render=render.replace('uint fixedDurationCs = 450;', 'uint fixedDurationCs = scenario < 30 ? durationCs : 450;')
     render=render.replace('    bool autoSelect = ConfigData.danmakuAutoSelect;', '    uint phaseReady=HostGetTickCount();\n    bool autoSelect = ConfigData.danmakuAutoSelect;')
     render=render.replace('    // 全部容量优选完成后再调整顶部补位坐标', '    uint phasePlaced=HostGetTickCount();\n    // 全部容量优选完成后再调整顶部补位坐标')
     render=render.replace('    string chunk;', '    uint phaseRefined=HostGetTickCount();\n    string chunk;')
@@ -140,6 +150,20 @@ def events(path):
 
 def verify_ass():
     output = ROOT / "build/integration"
+    def seconds(value):
+        h,m,s=map(float,value.split(":"));return h*3600+m*60+s
+    for prefix in ["duration-", "duration-off-"]:
+        for scenario in [30,33]:
+            mixed=events(output / f"{prefix}{scenario}.ass")
+            assert len(mixed)==4
+            for e in mixed:
+                expected=4.5 if e["pos"] else (2 if scenario==33 else 15)
+                assert abs(seconds(e["end"])-seconds(e["start"])-expected)<0.001, "same-time fixed/scroll/reverse ASS end times remain independent"
+        for scenario in [31,32]:
+            fixed=events(output / f"{prefix}{scenario}.ass")
+            assert len(fixed)==(3 if "off" in prefix else 2), "fixed capacity is released after 4.5 seconds, with optional overlap when selection is off"
+            assert all(e["pos"]==fixed[0]["pos"] for e in fixed), "expired fixed lane is reused at its exact end time"
+            assert fixed[-1]["start"]=="0:00:05.50" and fixed[-1]["end"]=="0:00:10.00"
     cases = [events(output / f"layout-{i}.ass") for i in range(8)]
     assert 3 <= len(cases[0]) < 12, "top overflow packed into empty horizontal positions, then skipped"
     for i, a in enumerate(cases[0]):
@@ -308,6 +332,32 @@ def verify_native():
     init=dll.BiliDanmakuLayoutInit;init.argtypes=[C.c_size_t,C.c_uint32,C.c_uint32,C.c_uint32]
     place=dll.BiliDanmakuPlace;place.argtypes=[C.c_size_t]+[C.c_uint32]*4;place.restype=C.c_size_t
     refine=dll.BiliDanmakuRefineTop;refine.argtypes=[C.c_size_t,C.c_uint32,C.c_uint32,C.c_uint32];refine.restype=C.c_size_t
+    init_v2=dll.BiliDanmakuLayoutInitV2;init_v2.argtypes=[C.c_size_t]+[C.c_uint32]*4
+    h=create(30000)
+    try:
+        assert init_v2(h,33,1,15000,0)==-1
+        assert init_v2(h,33,1,15000,4500)==0
+        assert place(h,1000,5,1920,33)>0
+        assert place(h,5490,5,1920,33)==0
+        assert place(h,5500,5,1920,33)>0, "short fixed lifetime invalidates overflow cache on time"
+        assert init_v2(h,33,1,2000,4500)==0
+        assert place(h,1000,5,1920,33)>0
+        assert place(h,4000,5,1920,33)==0, "fixed comments remain reserved even when scrolling is faster"
+        assert place(h,5500,5,1920,33)>0
+        assert init_v2(h,1080,1,15000,4500)==0
+        assert place(h,1000,4,1920,1080)>0
+        assert place(h,6000,1,1920,1080)>0, "expired bottom comments do not block scrolling"
+        assert init_v2(h,1080,1,2000,4500)==0
+        assert place(h,5000,4,1920,1080)>0
+        assert place(h,1000,1,1920,1080)>0, "future bottom reservation is outside a short scroll lifetime"
+        assert init_v2(h,1080,1,15000,4500)==0
+        assert place(h,8000,4,1920,1080)>0
+        assert place(h,1000,1,1920,1080)==0, "future bottom reservation intersects a long scroll lifetime"
+        assert init_v2(h,33,1,15000,4500)==0
+        assert place(h,10000,5,1920,33)>0
+        assert place(h,6000,5,1920,33)==0
+        assert place(h,14500,5,1920,33)>0, "future-reservation overflow cache expires at the fixed end"
+    finally:free(h)
     h=create(30000)
     try:
         assert refine(0,1000,960,0)==C.c_size_t(-1).value

@@ -152,6 +152,11 @@ static void call_int(asIScriptGeneric *g) {
         result = reinterpret_cast<int (*)(uintptr_t,uint32_t,uint32_t,uint32_t)>(address)(
             static_cast<uintptr_t>(g->GetArgQWord(2)),static_cast<uint32_t>(g->GetArgQWord(3)),
             static_cast<uint32_t>(g->GetArgQWord(4)),static_cast<uint32_t>(g->GetArgQWord(5)));
+    } else if (str(g, 1) == "PIIII") {
+        result = reinterpret_cast<int (*)(uintptr_t,uint32_t,uint32_t,uint32_t,uint32_t)>(address)(
+            static_cast<uintptr_t>(g->GetArgQWord(2)),static_cast<uint32_t>(g->GetArgQWord(3)),
+            static_cast<uint32_t>(g->GetArgQWord(4)),static_cast<uint32_t>(g->GetArgQWord(5)),
+            static_cast<uint32_t>(g->GetArgQWord(6)));
     } else if (str(g, 1) == "PII") {
         result = reinterpret_cast<int (*)(uintptr_t, uint32_t, uint32_t)>(address)(
             static_cast<uintptr_t>(g->GetArgQWord(2)), static_cast<uint32_t>(g->GetArgQWord(3)), static_cast<uint32_t>(g->GetArgQWord(4)));

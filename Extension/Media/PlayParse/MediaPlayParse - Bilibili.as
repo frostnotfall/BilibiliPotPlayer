@@ -98,7 +98,7 @@ string GetTitle() {
 }
 
 string GetVersion() {
-	return "3.7.54";
+	return "3.7.55";
 }
 
 string GetDesc() {
@@ -609,7 +609,7 @@ Config ReadConfigFile(string file) {
 	}
 
 	if (!config.danmakuServer.empty()) {
-		config.danmakuUrl = config.danmakuServer + "/subtitle?font=" + HostUrlEncode(config.danmakuFont) + "&font_size=" + config.danmakuFontSize + "&alpha=" + config.danmakuOpacity + "&display_area=" + config.danmakuDisplayArea + "&duration_marquee=" + config.danmakuStayTime + "&duration_still=" + config.danmakuStayTime + "&cid=";
+		config.danmakuUrl = config.danmakuServer + "/subtitle?font=" + HostUrlEncode(config.danmakuFont) + "&font_size=" + config.danmakuFontSize + "&alpha=" + config.danmakuOpacity + "&display_area=" + config.danmakuDisplayArea + "&duration_marquee=" + config.danmakuStayTime + "&duration_still=4.5&cid=";
 		config.subtitleUrl = config.danmakuServer + "/subtitle?url=";
 	}
 
@@ -1162,8 +1162,7 @@ int getVideoItag(int id, int codecid) {
 }
 
 int getAudioItag(int id) {
-	// PotPlayer uses the same Dolby itag for 30255 and 30250.
-	array<int> itags = { 328, 380, 328, 327, 256, 139 };
+	array<int> itags = { 258, 327, 141, 256, 140, 139 };
 	int idx = ConfigData.audioIdOrder.find(id);
 	if (idx >= 0) {
 		return itags[idx];
@@ -2059,7 +2058,7 @@ class DanmakuRegexDll {
         mergeFreeProc = HostGetProcAddress(library, "BiliDanmakuFree");
         prepareProc = HostGetProcAddress(library, "BiliDanmakuPrepare");
         densityProc = HostGetProcAddress(library, "BiliDanmakuCommit");
-        layoutInitProc = HostGetProcAddress(library, "BiliDanmakuLayoutInit");
+        layoutInitProc = HostGetProcAddress(library, "BiliDanmakuLayoutInitV2");
         placeProc = HostGetProcAddress(library, "BiliDanmakuPlace");
         refineTopProc = HostGetProcAddress(library, "BiliDanmakuRefineTop");
         uintptr fontProc = HostGetProcAddress(library, "BiliDanmakuFont");
@@ -2086,8 +2085,8 @@ class DanmakuRegexDll {
         return HostCallProcInt(densityProc, "P", merger);
     }
 
-    bool InitLayout(uint area, uint pitch, uint durationMs) {
-        return HostCallProcInt(layoutInitProc, "PIII", merger, area, pitch, durationMs) == 0;
+    bool InitLayout(uint area, uint pitch, uint durationMs, uint fixedDurationMs) {
+        return HostCallProcInt(layoutInitProc, "PIIII", merger, area, pitch, durationMs, fixedDurationMs) == 0;
     }
 
     uint64 Place(uint progress, uint mode, uint width, uint height) {
@@ -2799,6 +2798,8 @@ string BuildDanmakuAss(const string &in aid, const string &in cid, uint duration
     uint renderedCount = 0, selectedOut = 0, fixedOut = 0;
     uint durationCs = uint(stay * 100 + 0.5);
     if (durationCs == 0) durationCs = 1;
+    // 普通顶部/底部固定弹幕与网页端一致，显示 4.5 秒；stayTime 仅控制滚动弹幕。
+    uint fixedDurationCs = 450;
     string textEffect;
     bool backgroundLayer = ConfigData.danmakuFontEffect >= 3;
     if (ConfigData.danmakuFontEffect == 0 || ConfigData.danmakuFontEffect == 3) {
@@ -2828,6 +2829,7 @@ string BuildDanmakuAss(const string &in aid, const string &in cid, uint duration
     array<dictionary> scrollPosition(cachedWidths + 1), reversePosition(cachedWidths + 1);
     bool hasPreviousTime = false;
     uint previousTime = 0;
+    uint previousDurationCs = 0;
     string timePrefix;
 
     array<uint> preparedSizes(renderLength, 0), preparedWidths(renderLength, 0), preparedSidePadding(renderLength, 0);
@@ -2891,7 +2893,7 @@ string BuildDanmakuAss(const string &in aid, const string &in cid, uint duration
     uint layoutStart = HostGetTickCount();
     bool autoSelect = ConfigData.danmakuAutoSelect;
     if (autoSelect) SortDanmakuOrder(priority);
-    if (autoSelect && renderLength > 0 && !regexDll.InitLayout(areaHeight, laneHeight, durationCs * 10)) { regexDll.Close(); return ""; }
+    if (autoSelect && renderLength > 0 && !regexDll.InitLayout(areaHeight, laneHeight, durationCs * 10, fixedDurationCs * 10)) { regexDll.Close(); return ""; }
     // 关闭优选时按时间顺序沿用普通轨道排布；轨道满后复用最早可用轨道，保留全部候选。
     uint regularPitch = uint(fontSize) + 4;
     uint regularLanes = autoSelect ? 0 : areaHeight / regularPitch;
@@ -2939,8 +2941,8 @@ string BuildDanmakuAss(const string &in aid, const string &in cid, uint duration
                 if (wait < shortestWait) { shortestWait = wait; fallbackLane = i; }
             }
             if (lane == regularLanes) lane = fallbackLane;
-            if (mode == 5) regularTopReady[lane] = uint64(progress) + durationCs * 10;
-            else if (mode == 4) regularBottomReady[lane] = uint64(progress) + durationCs * 10;
+            if (mode == 5) regularTopReady[lane] = uint64(progress) + fixedDurationCs * 10;
+            else if (mode == 4) regularBottomReady[lane] = uint64(progress) + fixedDurationCs * 10;
             else { used[lane] = true; lastStart[lane] = progress; entryDelay[lane] = exitDelay; }
             placements[item] = (uint64(960) << 32) | uint64(lane * regularPitch);
             placements[item]++;
@@ -2983,13 +2985,15 @@ string BuildDanmakuAss(const string &in aid, const string &in cid, uint duration
         string safeText = preparedTexts[item];
 
         uint start = (progress + 5) / 10;
-        if (!hasPreviousTime || start != previousTime) {
-            uint finish = start + durationCs;
+        uint itemDurationCs = mode == 4 || mode == 5 ? fixedDurationCs : durationCs;
+        if (!hasPreviousTime || start != previousTime || itemDurationCs != previousDurationCs) {
+            uint finish = start + itemDurationCs;
             timePrefix = formatUInt(start / 360000) + ":" + twoDigits[start / 6000 % 60] + ":" +
                 twoDigits[start / 100 % 60] + "." + twoDigits[start % 100] + "," +
                 formatUInt(finish / 360000) + ":" + twoDigits[finish / 6000 % 60] + ":" +
                 twoDigits[finish / 100 % 60] + "." + twoDigits[finish % 100] + ",Danmaku,,0,0,0,,{";
             previousTime = start;
+            previousDurationCs = itemDurationCs;
             hasPreviousTime = true;
         }
 

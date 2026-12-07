@@ -18,7 +18,7 @@ const std::vector<Setting>& settings() {
         {"danmaku.fontSize",SubtitlesPage,L"视频弹幕",L"弹幕字号",L"从下拉列表选择字号，单位：像素。",Widget::FontSize,"32",1,200},
         {"danmaku.opacity",SubtitlesPage,L"视频弹幕",L"不透明度",L"0 为完全透明，1 为完全不透明。",Widget::Slider,"0.85",0,1},
         {"danmaku.displayArea",SubtitlesPage,L"视频弹幕",L"显示区域",L"从画面顶部开始占用的高度比例。",Widget::Slider,"0.8",0.01,1},
-        {"danmaku.stayTime",SubtitlesPage,L"视频弹幕",L"停留时间（秒）",L"滚动与固定弹幕的显示时长。",Widget::Decimal,"15",0.1,300},
+        {"danmaku.stayTime",SubtitlesPage,L"视频弹幕",L"滚动停留时间（秒）",L"滚动弹幕的显示时长；顶部、底部固定弹幕始终显示 4.5 秒。",Widget::Decimal,"15",0.1,300},
         {"danmaku.bold",SubtitlesPage,L"字体效果（仅内置解析）",L"使用粗体",L"",Widget::Check,"true"},
         {"danmaku.fontEffect.type",SubtitlesPage,L"字体效果（仅内置解析）",L"字体效果",L"阴影、描边和重墨对应下方的独立参数。",Widget::Choice,"2",0,4,{{L"无特效","0"},{L"阴影","1"},{L"描边","2"},{L"重墨","3"},{L"描边 + 重墨","4"}}},
         {"danmaku.fontEffect.shadowDepth",SubtitlesPage,L"字体效果（仅内置解析）",L"阴影深度",L"单位：像素。",Widget::Decimal,"1",0,100},

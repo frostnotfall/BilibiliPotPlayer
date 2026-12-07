@@ -181,13 +181,16 @@ struct LayoutEvent {
     uint32_t start, mode, width, height, x, y;
 };
 struct Layout {
-    uint32_t area, pitch, duration;
+    uint32_t area, pitch, duration, fixedDuration, maxDuration;
     std::vector<LayoutEvent> events;
     using Timeline = std::map<uint32_t, std::vector<uint32_t>>;
     Timeline timeline;
     std::unordered_map<uint64_t,std::pair<uint64_t,uint64_t>> topFull;
-    Layout(uint32_t area, uint32_t pitch, uint32_t duration) : area(area), pitch(pitch), duration(duration) {}
+    Layout(uint32_t area, uint32_t pitch, uint32_t duration, uint32_t fixedDuration) :
+        area(area), pitch(pitch), duration(duration), fixedDuration(fixedDuration), maxDuration(std::max(duration, fixedDuration)) {}
     static bool scrolling(uint32_t mode) { return mode == 1 || mode == 6; }
+    uint32_t lifetime(uint32_t mode) const { return scrolling(mode) ? duration : fixedDuration; }
+    uint64_t endTime(const LayoutEvent& e) const { return uint64_t(e.start) + lifetime(e.mode); }
     static bool softPair(uint32_t a, uint32_t b) { return (a == 5 && scrolling(b)) || (b == 5 && scrolling(a)); }
     double left(const LayoutEvent& e, double time) const {
         if (!scrolling(e.mode)) return e.x;
@@ -196,7 +199,7 @@ struct Layout {
     }
     bool horizontalCollision(const LayoutEvent& a,const LayoutEvent& b) const {
         double begin=std::max(a.start,b.start);
-        double end=static_cast<double>(std::min(uint64_t(a.start)+duration,uint64_t(b.start)+duration));
+        double end=static_cast<double>(std::min(endTime(a),endTime(b)));
         if(begin>=end)return false;
         double a0=left(a,begin),a1=left(a,end),b0=left(b,begin),b1=left(b,end);
         return !((a0+a.width+2<=b0 && a1+a.width+2<=b1) || (b0+b.width+2<=a0 && b1+b.width+2<=a1));
@@ -231,9 +234,10 @@ struct Layout {
             if(cached!=topFull.end() && start>=cached->second.first && start<cached->second.second)return 0;
         }
         std::vector<const LayoutEvent*> overlap;
-        uint32_t first=start>duration?start-duration:0;
-        for(auto it=timeline.lower_bound(first);it!=timeline.end() && uint64_t(it->first)<uint64_t(start)+duration;++it)
-            for(auto id:it->second)if(uint64_t(events[id].start)+duration>start){
+        uint32_t first=start>maxDuration?start-maxDuration:0;
+        uint64_t candidateEnd=endTime(candidate);
+        for(auto it=timeline.lower_bound(first);it!=timeline.end() && uint64_t(it->first)<candidateEnd;++it)
+            for(auto id:it->second)if(endTime(events[id])>start){
                 // Fixed top and moving comments have independent capacity.
                 if(!softPair(mode,events[id].mode))overlap.push_back(&events[id]);
             }
@@ -289,10 +293,10 @@ struct Layout {
         }
         if(mode==5){
             uint64_t until=uint64_t(UINT32_MAX)+1;
-            auto departure=timeline.lower_bound(first);
-            while(departure!=timeline.end() && uint64_t(departure->first)+duration<=start)++departure;
-            if(departure!=timeline.end())until=std::min(until,uint64_t(departure->first)+duration);
-            if(uint64_t(start)+duration<=UINT32_MAX){auto arrival=timeline.lower_bound(start+duration);if(arrival!=timeline.end())until=std::min(until,uint64_t(arrival->first)-duration+1);}
+            // Different modes expire at different times; start order alone
+            // cannot identify the next departure.
+            for(auto event:overlap)until=std::min(until,endTime(*event));
+            if(candidateEnd<=UINT32_MAX){auto arrival=timeline.lower_bound(uint32_t(candidateEnd));if(arrival!=timeline.end())until=std::min(until,uint64_t(arrival->first)-fixedDuration+1);}
             if(topFull.size()>=4096)topFull.clear();topFull[key]={start,until};
         }
         return 0;
@@ -324,13 +328,14 @@ struct Layout {
         auto addX=[&](int x){if(x>=0 && uint64_t(x)+current->width<=1920 && !seen[size_t(x)]){seen.set(size_t(x));xs.push_back(uint32_t(x));}};
         addX(int((1920-current->width)/2));addX(int(current->x));addX(0);addX(int(1920-current->width));
         uint32_t maxX = 1920-current->width;
-        uint32_t first=start>duration?start-duration:0;
-        for(auto it=timeline.lower_bound(first);it!=timeline.end() && uint64_t(it->first)<uint64_t(start)+duration;++it)
+        uint32_t first=start>maxDuration?start-maxDuration:0;
+        uint64_t currentEnd=endTime(*current);
+        for(auto it=timeline.lower_bound(first);it!=timeline.end() && uint64_t(it->first)<currentEnd;++it)
             for(auto id:it->second){
                 const auto& event=events[id];
-                if(&event==current || uint64_t(event.start)+duration<=start)continue;
+                if(&event==current || endTime(event)<=start)continue;
                 double begin=std::max(start,event.start);
-                double end=static_cast<double>(std::min(uint64_t(start)+duration,uint64_t(event.start)+duration));
+                double end=static_cast<double>(std::min(currentEnd,endTime(event)));
                 double l0=left(event,begin),l1=left(event,end);
                 double low=std::min(l0,l1),high=std::max(l0,l1)+event.width;
                 addX(int(std::ceil(high+2)));
@@ -551,7 +556,12 @@ int BiliDanmakuCommit(uintptr_t handle) {
 }
 int BiliDanmakuLayoutInit(uintptr_t handle, uint32_t area, uint32_t pitch, uint32_t duration) {
     if(!handle || !pitch || pitch>4096 || area<pitch || area>1080 || !duration)return -1;
-    try{reinterpret_cast<Merger*>(handle)->layout=std::make_unique<Layout>(area,pitch,duration);return 0;}catch(...){return -1;}
+    try{reinterpret_cast<Merger*>(handle)->layout=std::make_unique<Layout>(area,pitch,duration,duration);return 0;}catch(...){return -1;}
+}
+// Keep the original entry point's uniform lifetime for older playback scripts.
+int BiliDanmakuLayoutInitV2(uintptr_t handle, uint32_t area, uint32_t pitch, uint32_t duration, uint32_t fixedDuration) {
+    if(!handle || !pitch || pitch>4096 || area<pitch || area>1080 || !duration || !fixedDuration)return -1;
+    try{reinterpret_cast<Merger*>(handle)->layout=std::make_unique<Layout>(area,pitch,duration,fixedDuration);return 0;}catch(...){return -1;}
 }
 // Caller places merged groups first, then unmerged groups, retaining original
 // timestamps. The timeline index checks both earlier and later reservations.

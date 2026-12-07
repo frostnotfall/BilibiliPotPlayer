@@ -10,17 +10,17 @@
   "verification": {
     "cases": 17116,
     "actual_log_cases": 0,
-    "node": "v24.22.1",
-    "v8": "13.6.233.17-node.58",
+    "node": "v24.22.3",
+    "v8": "13.6.233.17-node.63",
     "upstream": "6d46d07d04041b40f4f49eaa7fdebe44c314c699",
     "result": "PASS"
   },
   "artifacts": [
     {
-      "path": "Extension/Lib/BilibiliRegex.dll",
       "architecture": "x64",
-      "bytes": 579072,
-      "sha256": "0642f9a800a0dbbb81f43333345e277633f5e48dd661f1295df8a5abc2085235"
+      "sha256": "6a4e03da7d6f341359a6b14c602245cf88fde00f030a038cd1ea2aaa3f8b5481",
+      "path": "Extension/Lib/BilibiliRegex.dll",
+      "bytes": 499200
     }
   ]
 }
