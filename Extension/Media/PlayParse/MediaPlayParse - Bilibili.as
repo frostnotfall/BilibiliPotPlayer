@@ -3381,7 +3381,7 @@ string AppendBangumiQualityList(const string epid, const string path, dictionary
 		if (@QualityList !is null) QualityList.insertLast(item.toDictionary());
 	}
 
-	SelectDefaultAudioQuality(QualityList);
+	// SelectDefaultAudioQuality(QualityList);
 	if (QualityList.size() > 1) {
 		string bestUrl = getBestUrl(QualityList);
 		if (!bestUrl.isEmpty()) url = bestUrl;
@@ -3520,7 +3520,7 @@ string AppendVideoQualityList(string bvid, string aid, string cid, array<diction
 		}
 	}
 
-	SelectDefaultAudioQuality(QualityList);
+	// SelectDefaultAudioQuality(QualityList);
 	if (QualityList.size() > 1) {
 		string bestUrl = getBestUrl(QualityList);
 		if (!bestUrl.isEmpty()) url = bestUrl;
