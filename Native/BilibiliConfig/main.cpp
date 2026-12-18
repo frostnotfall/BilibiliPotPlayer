@@ -416,6 +416,7 @@ LRESULT CALLBACK PreviewProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     style.font=app->value("danmaku.font");style.size=app->number("danmaku.fontSize",32);style.opacity=app->number("danmaku.opacity",.85);style.area=app->number("danmaku.displayArea",.8);
     style.effect=static_cast<int>(app->number("danmaku.fontEffect.type",2));style.shadow=app->number("danmaku.fontEffect.shadowDepth",1);style.outline=app->number("danmaku.fontEffect.outlineWidth",1.5);style.blur=app->number("danmaku.fontEffect.blurRadius",5);
     style.enabled=app->value("danmaku.enable")==L"true";style.subtitle=app->value("subtitle.enable")==L"true";style.bold=app->value("danmaku.bold")==L"true";
+    style.blockScroll=app->value("danmaku.blockScroll")==L"true";
     style.blockTop=app->value("danmaku.blockTop")==L"true";style.blockBottom=app->value("danmaku.blockBottom")==L"true";style.blockColor=app->value("danmaku.blockColor")==L"true";
     style.merge=app->value("danmaku.mergeSameDanmaku")==L"true";style.repeated=app->value("danmaku.blockRepeatedUserDanmaku")==L"true";
     style.enlarge=app->value("danmaku.enlargeMergedDanmaku")==L"true";style.shrink=app->value("danmaku.autoShrinkDanmaku")==L"true";
@@ -466,6 +467,10 @@ int smokeTest(App& app,const std::wstring& filename){
     require(effects.size()==5,"five effects must render differently");
     probe.effect=2;auto unfiltered=previewFingerprint(probe,app.font);probe.blockTop=true;require(previewFingerprint(probe,app.font)!=unfiltered,"top filter preview");probe.blockTop=false;
     probe.blockColor=true;require(previewFingerprint(probe,app.font)!=unfiltered,"color filter preview");probe.blockColor=false;
+    probe.blockScroll=true;auto fixedOnly=previewFingerprint(probe,app.font);require(fixedOnly!=unfiltered,"scroll filter preview");
+    probe.blockColor=true;probe.merge=true;require(previewFingerprint(probe,app.font)==fixedOnly,"scroll filter also hides color and merged scrolling samples");probe.blockColor=false;probe.merge=false;
+    probe.blockTop=true;require(previewFingerprint(probe,app.font)!=fixedOnly,"scroll filter preserves top samples");probe.blockTop=false;
+    probe.blockBottom=true;require(previewFingerprint(probe,app.font)!=fixedOnly,"scroll filter preserves bottom samples");probe.blockBottom=false;probe.blockScroll=false;
     probe.shrink=true;require(previewFingerprint(probe,app.font)!=unfiltered,"standalone auto shrink preview");probe.shrink=false;
     probe.merge=true;auto merged=previewFingerprint(probe,app.font);probe.enlarge=true;require(previewFingerprint(probe,app.font)!=merged,"merged enlargement preview");probe.enlarge=false;probe.merge=false;
     probe.rules="[{\"type\":0,\"filter\":\"这一段\"}]";auto keyword=previewFingerprint(probe,app.font);require(keyword!=unfiltered,"keyword preview");
@@ -544,12 +549,17 @@ int smokeTest(App& app,const std::wstring& filename){
     require(app.draft[size]==L"36"&&app.dirty(),"size selection binding");require(app.save()&&!app.dirty(),"UI save failed");
     require(Document(readFile(filename)).find("danmaku.fontSize")->text=="36","UI roundtrip failed");
     app.draft[rules]=L"[{\"type\":0,\"filter\":\"关键词\",\"future\":true}]";app.section=2;TabCtrl_SetCurSel(app.sections,2);app.layout();
-    size_t autoSelect=indexOf("danmaku.autoSelectDanmaku");
+    size_t blockScroll=indexOf("danmaku.blockScroll"),autoSelect=indexOf("danmaku.autoSelectDanmaku");
+    require(SendMessageW(app.bindings[blockScroll].control,BM_GETCHECK,0,0)==BST_UNCHECKED,"scroll filter starts unchecked");
+    SendMessageW(app.bindings[blockScroll].control,BM_CLICK,0,0);
+    require(app.draft[blockScroll]==L"true"&&app.dirty(),"scroll filter checkbox binding");
     require(SendMessageW(app.bindings[autoSelect].control,BM_GETCHECK,0,0)==BST_CHECKED,"automatic selection starts checked");
     SendMessageW(app.bindings[autoSelect].control,BM_CLICK,0,0);
     require(app.draft[autoSelect]==L"false"&&app.dirty(),"automatic selection checkbox binding");
     require(app.save()&&Document(readFile(filename)).find("danmaku.autoSelectDanmaku")->text=="false","automatic selection disabled roundtrip");
+    require(Document(readFile(filename)).find("danmaku.blockScroll")->text=="true","scroll filter enabled roundtrip");
     app.load(filename);app.layout();
+    require(SendMessageW(app.bindings[blockScroll].control,BM_GETCHECK,0,0)==BST_CHECKED,"scroll filter stays checked after reload");
     require(SendMessageW(app.bindings[autoSelect].control,BM_GETCHECK,0,0)==BST_UNCHECKED,"automatic selection stays unchecked after reload");
     SetWindowTextW(app.bindings[rules].ruleEditors[0],L"关键词\r\n另一个");
     SendMessageW(app.pane,WM_COMMAND,MAKEWPARAM(FieldBase+static_cast<int>(rules)*4,EN_CHANGE),reinterpret_cast<LPARAM>(app.bindings[rules].ruleEditors[0]));

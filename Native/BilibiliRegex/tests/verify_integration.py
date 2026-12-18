@@ -25,6 +25,7 @@ class TestConfig {
     bool danmakuAutoSelect = true;
     int danmakuFontEffect = 0;
     bool danmakuBlockTop = true, danmakuBlockBottom = false, danmakuBlockColor = false;
+    bool danmakuBlockScroll = false;
     float danmakuShadowDepth = 1, danmakuOutlineWidth = 1, danmakuBlurRadius = 1;
 }
 TestConfig ConfigData;
@@ -338,7 +339,43 @@ void CheckSegmentPipelineCase(bool delayed, bool timed = false) {
     timedWaitOnly = false;
 }
 '''
-    pipeline_check += "\nvoid CheckSegmentPipeline() { CheckSegmentPipelineCase(false); CheckSegmentPipelineCase(true); CheckSegmentPipelineCase(false, true); }\n"
+    scroll_payload = b''.join(message(1000 * mode, mode, f"mode-{mode}") for mode in (1, 4, 5, 6))
+    pipeline_check += r'''
+void CheckScrollFilter(bool blockScroll, bool blockTop, bool blockBottom) {
+    ConfigData.danmakuBlockScroll = blockScroll;
+    ConfigData.danmakuBlockTop = blockTop;
+    ConfigData.danmakuBlockBottom = blockBottom;
+    SetHostFault(0); failAfter = -1; launches = 0;
+    string aid = "TEST_AID", cid = "TEST_CID";
+    uint totalStart = HostGetTickCount(), duration = 360000;
+    array<uint> times, modes, colors, weights;
+    array<string> contents, midHashes;
+    array<uint64> order;
+'''
+    pipeline_check += '    segmentPayload = "' + ''.join(f'\\x{b:02x}' for b in scroll_payload) + '";\n'
+    pipeline_check += pipeline + r'''
+    array<uint> expected;
+    if (!blockScroll) expected.insertLast(1);
+    if (!blockBottom) expected.insertLast(4);
+    if (!blockTop) expected.insertLast(5);
+    if (!blockScroll) expected.insertLast(6);
+    Assert(modes == expected, "scroll filter removes both moving modes independently of fixed modes");
+    Assert(order.length() == expected.length(), "filtered comments never enter rendering candidates");
+    ConfigData.danmakuBlockScroll = false;
+    ConfigData.danmakuBlockTop = true;
+    ConfigData.danmakuBlockBottom = false;
+}
+void CheckSegmentPipeline() {
+    CheckSegmentPipelineCase(false);
+    CheckSegmentPipelineCase(true);
+    CheckSegmentPipelineCase(false, true);
+    CheckScrollFilter(false, false, false);
+    CheckScrollFilter(true, false, false);
+    CheckScrollFilter(true, true, false);
+    CheckScrollFilter(true, false, true);
+    CheckScrollFilter(true, true, true);
+}
+'''
     script = (PREFIX + logger + engine_class + FILTER_SIGNATURE + stage + TESTS + "\n".join(actual) +
               render_fixture + render + render_checks + sort_checks + pipeline_check + layout_script(source, render))
     script = script.replace('    CheckRender();', '    CheckRender();\n    CheckLayout();', 1)

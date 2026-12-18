@@ -98,7 +98,7 @@ string GetTitle() {
 }
 
 string GetVersion() {
-	return "3.7.55";
+	return "3.7.56";
 }
 
 string GetDesc() {
@@ -299,6 +299,7 @@ class Config {
     float danmakuShadowDepth = 1.0;
     float danmakuOutlineWidth = 1.5;
     float danmakuBlurRadius = 5.0;
+    bool danmakuBlockScroll = false;
     bool danmakuBlockTop = false;
     bool danmakuBlockBottom = false;
     bool danmakuBlockColor = false;
@@ -431,6 +432,9 @@ Config ReadConfigFile(string file) {
                 config.danmakuBlurRadius = fontEffect["blurRadius"].asFloat();
                 if (config.danmakuBlurRadius < 0) config.danmakuBlurRadius = 0;
             }
+        }
+        if (danmaku["blockScroll"].isBool()) {
+            config.danmakuBlockScroll = danmaku["blockScroll"].asBool();
         }
         if (danmaku["blockTop"].isBool()) {
             config.danmakuBlockTop = danmaku["blockTop"].asBool();
@@ -2326,7 +2330,8 @@ string BuildDanmakuAss(const string &in aid, const string &in cid, uint duration
     array<dictionary@> tasks(concurrent);
     array<int> threads(concurrent, -1);
     uint filterMask = (ConfigData.danmakuBlockTop ? 1 : 0) |
-        (ConfigData.danmakuBlockBottom ? 2 : 0) | (ConfigData.danmakuBlockColor ? 4 : 0);
+        (ConfigData.danmakuBlockBottom ? 2 : 0) | (ConfigData.danmakuBlockColor ? 4 : 0) |
+        (ConfigData.danmakuBlockScroll ? 8 : 0);
     uint heartbeat = HostGetTickCount();
 
     uint collectedCapacity = 0;
@@ -2479,6 +2484,7 @@ string BuildDanmakuAss(const string &in aid, const string &in cid, uint duration
                 if ((flags & 1) != 0 && mode == 5) continue;
                 if ((flags & 2) != 0 && mode == 4) continue;
                 if ((flags & 4) != 0 && color != 0xFFFFFF) continue;
+                if ((flags & 8) != 0 && (mode == 1 || mode == 6)) continue;
 
                 // SDK数组不会自动倍增容量；显式扩容避免逐条复制整个分段。
                 if (partTimes.length() == partCapacity) {

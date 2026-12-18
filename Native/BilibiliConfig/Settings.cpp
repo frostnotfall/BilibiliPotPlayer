@@ -24,6 +24,7 @@ const std::vector<Setting>& settings() {
         {"danmaku.fontEffect.shadowDepth",SubtitlesPage,L"字体效果（仅内置解析）",L"阴影深度",L"单位：像素。",Widget::Decimal,"1",0,100},
         {"danmaku.fontEffect.outlineWidth",SubtitlesPage,L"字体效果（仅内置解析）",L"描边宽度",L"单位：像素。",Widget::Decimal,"1.5",0,100},
         {"danmaku.fontEffect.blurRadius",SubtitlesPage,L"字体效果（仅内置解析）",L"重墨模糊半径",L"单位：像素。",Widget::Decimal,"5",0,100},
+        {"danmaku.blockScroll",SubtitlesPage,L"弹幕过滤（仅内置解析）",L"屏蔽滚动弹幕",L"",Widget::Check,"false"},
         {"danmaku.blockTop",SubtitlesPage,L"弹幕过滤（仅内置解析）",L"屏蔽顶部固定弹幕",L"",Widget::Check,"false"},
         {"danmaku.blockBottom",SubtitlesPage,L"弹幕过滤（仅内置解析）",L"屏蔽底部固定弹幕",L"",Widget::Check,"false"},
         {"danmaku.blockColor",SubtitlesPage,L"弹幕过滤（仅内置解析）",L"屏蔽彩色弹幕",L"",Widget::Check,"false"},
